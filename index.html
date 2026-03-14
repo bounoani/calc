@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>給与計算</title>
+
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: auto;
+            padding: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            border: 1px solid #ccc;
+            padding: 5px;
+            text-align: center;
+        }
+
+        input {
+            width: 60px;
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <h2>給与計算ツール</h2>
+
+    年
+    <input id="year" type="number" value="2026">
+
+    月
+    <input id="month" type="number" value="3">
+
+    時給
+    <input id="wage" type="number">
+
+    <button onclick="loadMonth()">月表示</button>
+
+    <h3>勤務入力</h3>
+
+    <table id="workTable">
+
+        <tr>
+            <th>日付</th>
+            <th>開始</th>
+            <th>終了</th>
+        </tr>
+
+    </table>
+
+    <h3>月給</h3>
+    <div id="salary"></div>
+
+    <h3>実際給与</h3>
+    <input id="actual">
+
+    <h3>想定年収</h3>
+    <div id="yearIncome"></div>
+
+    <script>
+
+        function pad(n) {
+            return String(n).padStart(2, "0")
+        }
+
+        function makeDays() {
+
+            let y = Number(year.value)
+            let m = Number(month.value)
+
+            let start = new Date(y, m - 2, 16)
+            let end = new Date(y, m - 1, 15)
+
+            let table = document.getElementById("workTable")
+
+            table.innerHTML = `
+<tr>
+<th>日付</th>
+<th>開始</th>
+<th>終了</th>
+</tr>
+`
+
+            let d = new Date(start)
+
+            while (d <= end) {
+
+                let key = d.toISOString().slice(0, 10)
+
+                let row = document.createElement("tr")
+
+                row.innerHTML = `
+<td>${d.getMonth() + 1}/${d.getDate()}</td>
+
+<td>
+<input id="sH_${key}" type="number">
+:
+<input id="sM_${key}" type="number">
+</td>
+
+<td>
+<input id="eH_${key}" type="number">
+:
+<input id="eM_${key}" type="number">
+</td>
+`
+
+                table.appendChild(row)
+
+                d.setDate(d.getDate() + 1)
+
+            }
+
+        }
+
+        function toMin(h, m) {
+
+            return Number(h) * 60 + Number(m)
+
+        }
+
+        function calc() {
+
+            let wage = Number(document.getElementById("wage").value)
+
+            let inputs = document.querySelectorAll("input")
+
+            let total = 0
+            let monthOver = 0
+
+            let y = Number(year.value)
+            let m = Number(month.value)
+
+            let start = new Date(y, m - 2, 16)
+            let end = new Date(y, m - 1, 15)
+
+            let d = new Date(start)
+
+            while (d <= end) {
+
+                let key = d.toISOString().slice(0, 10)
+
+                let sH = document.getElementById("sH_" + key)?.value
+                let sM = document.getElementById("sM_" + key)?.value
+                let eH = document.getElementById("eH_" + key)?.value
+                let eM = document.getElementById("eM_" + key)?.value
+
+                if (sH !== "" && eH !== "") {
+
+                    let startMin = toMin(sH, sM) - 5
+
+                    let endHour = Number(eH)
+
+                    let endMin = toMin(eH, eM)
+
+                    if (endHour <= 23) endMin += 5
+                    else if (endHour <= 29) endMin += 15
+                    else endMin += 10
+
+                    let work = endMin - startMin
+
+                    let rest = 0
+
+                    if (work >= 420) rest = 60
+
+                    work -= rest
+
+                    let workHour = work / 60
+
+                    let base = Math.min(workHour, 8)
+
+                    let over = Math.max(workHour - 8, 0)
+
+                    monthOver += over
+
+                    let nightStart = 22 * 60
+                    let nightEnd = 30 * 60
+
+                    let night = 0
+
+                    let s = startMin
+                    let e = endMin
+
+                    let ns = Math.max(s, nightStart)
+                    let ne = Math.min(e, nightEnd)
+
+                    if (ne > ns) night = (ne - ns) / 60
+
+                    let pay = base * wage
+
+                    pay += night * wage * 0.25
+
+                    pay += over * wage * 1.25
+
+                    total += pay
+
+                }
+
+                d.setDate(d.getDate() + 1)
+
+            }
+
+            if (monthOver > 60) {
+
+                let extra = monthOver - 60
+
+                total += extra * wage * 0.25
+
+            }
+
+            document.getElementById("salary").innerText = Math.round(total) + " 円"
+
+            save()
+
+            calcYear()
+
+        }
+
+        function save() {
+
+            let data = {}
+
+            document.querySelectorAll("input").forEach(i => {
+                data[i.id] = i.value
+            })
+
+            localStorage.setItem("salaryData", JSON.stringify(data))
+
+        }
+
+        function load() {
+
+            let data = JSON.parse(localStorage.getItem("salaryData") || "{}")
+
+            Object.keys(data).forEach(k => {
+                let el = document.getElementById(k)
+                if (el) el.value = data[k]
+            })
+
+        }
+
+        function loadMonth() {
+
+            makeDays()
+            load()
+
+            document.querySelectorAll("input").forEach(i => {
+                i.oninput = calc
+            })
+
+            calc()
+
+        }
+
+        function calcYear() {
+
+            let actual = Number(document.getElementById("actual").value)
+
+            let mSalary = Number(document.getElementById("salary").innerText.replace(/[^0-9]/g, ""))
+
+            let year = mSalary * 12
+
+            if (actual) year = actual * 12
+
+            document.getElementById("yearIncome").innerText = Math.round(year) + " 円"
+
+        }
+
+        loadMonth()
+
+    </script>
+
+</body>
+
+</html>
